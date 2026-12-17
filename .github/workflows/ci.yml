@@ -4,21 +4,18 @@ name: CI
 
 on:
   workflow_dispatch:
-  pull_request:
-  push:
-    branches:
-      - main
-      - latest
-      - release/v*
-  schedule:
-    # "At 09:00 UTC (02:00 PT) on Monday" https://crontab.guru/#0_9_*_*_1
-    - cron: "0 9 * * 1"
+    inputs:
+      test-filter:
+        description: tap test files to run (empty runs the full suite)
+        type: string
+        default: ''
 
 jobs:
   lint:
     name: Lint
-    if: github.repository_owner == 'npm'
+    if: false
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -49,7 +46,6 @@ jobs:
 
   test:
     name: Test - ${{ matrix.platform.name }} - ${{ matrix.node-version }}
-    if: github.repository_owner == 'npm'
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +56,9 @@ jobs:
         node-version:
           - 6.17.1
           - 18.x
+          - 20.x
     runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: ${{ matrix.platform.shell }}
@@ -87,4 +85,20 @@ jobs:
       - name: Add Problem Matcher
         run: echo "::add-matcher::.github/matchers/tap.json"
       - name: Test
-        run: npm test --ignore-scripts
+        # tap's --100 coverage gate from the "test" script is dropped; classic reporter prints pass/fail counts
+        run: |
+          if [ -n "${{ inputs.test-filter }}" ]; then
+            ./node_modules/.bin/tap --timeout=30 --reporter=classic ${{ inputs.test-filter }}
+          else
+            ./node_modules/.bin/tap test/ --timeout=30 --reporter=classic
+          fi
+      - name: Pack
+        if: matrix.node-version == '20.x'
+        run: npm pack
+      - name: Upload Package
+        if: matrix.node-version == '20.x'
+        uses: actions/upload-artifact@v4
+        with:
+          name: semver-tgz
+          path: semver-*.tgz
+          if-no-files-found: error

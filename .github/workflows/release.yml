@@ -8,11 +8,6 @@ on:
       release-pr:
         description: a release PR number to rerun release jobs on
         type: string
-  push:
-    branches:
-      - main
-      - latest
-      - release/v*
 
 permissions:
   contents: write
